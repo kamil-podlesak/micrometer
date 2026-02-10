@@ -114,6 +114,12 @@ public class ObservationThreadLocalAccessor implements ThreadLocalAccessor<Obser
 
     @Override
     public void setValue(Observation value) {
+        if (value != null && value.isNoop()) {
+            // the Observation.NOOP.openScope() is a new replacement for "null" in 1.16.0, but callers do not properly support it yet
+            // in particular, the context-propagation DefaultContextSnapshotFactory expects null and not Noop, so we need to handle this case specially
+            setValue();
+            return;
+        }
         // Iterate over all handlers and open a new scope. The created scope will put
         // itself to TL.
         Scope scope = value.openScope();
@@ -172,6 +178,12 @@ public class ObservationThreadLocalAccessor implements ThreadLocalAccessor<Obser
 
     @Override
     public void restore(Observation value) {
+        if (value != null && value.isNoop()) {
+            // when the value is Noop, it means that the scope was never opened!
+            // without this special handling, Spring Boot application just incessantly spams the log with warnings
+            restore();
+            return;
+        }
         Observation.Scope scope = observationRegistry.getCurrentObservationScope();
         if (log.isTraceEnabled()) {
             log.trace("Calling restore(...) with Observation <{}> and scope <{}>", value, scope);
